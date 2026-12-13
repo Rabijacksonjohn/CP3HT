@@ -1,0 +1,9 @@
+{
+  "name": "authorizer-lambda",
+  "version": "1.0.0",
+  "description": "Lambda Authorizer: JWT validation for API Gateway",
+  "main": "handler.js",
+  "dependencies": {
+    "jsonwebtoken": "^9.0.2"
+  }
+}

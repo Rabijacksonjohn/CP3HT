@@ -1,0 +1,70 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Login — Opportunity Portal</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <nav id="main-nav"></nav>
+
+  <div class="form-card">
+    <h2>Welcome Back</h2>
+
+    <div id="alert" class="alert"></div>
+
+    <form id="login-form">
+      <div class="form-group">
+        <label for="email">Email Address</label>
+        <input type="email" id="email" placeholder="jane@example.com" required />
+      </div>
+
+      <div class="form-group">
+        <label for="password">Password</label>
+        <input type="password" id="password" placeholder="Your password" required />
+      </div>
+
+      <button type="submit" class="btn btn-primary form-btn" id="submit-btn">
+        Login
+      </button>
+    </form>
+
+    <div class="form-footer">
+      Don't have an account? <a href="register.html">Register</a>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+  <script>
+    renderNav();
+
+    document.getElementById('login-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      hideAlert('alert');
+
+      const btn = document.getElementById('submit-btn');
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spinner"></span> Logging in…';
+
+      const email    = document.getElementById('email').value.trim();
+      const password = document.getElementById('password').value;
+
+      try {
+        const data = await apiFetch('/auth/login', {
+          method: 'POST',
+          body: JSON.stringify({ email, password }),
+        });
+
+        saveSession(data.token, data.role, data.name, data.userId || '');
+
+        window.location.href = data.role === 'admin' ? 'admin-dashboard.html' : 'job-board.html';
+      } catch (err) {
+        showAlert('alert', err.message, 'error');
+        btn.disabled = false;
+        btn.textContent = 'Login';
+      }
+    });
+  </script>
+</body>
+</html>

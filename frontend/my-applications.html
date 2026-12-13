@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>My Applications — Opportunity Portal</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <nav id="main-nav"></nav>
+
+  <div class="page-wrapper">
+    <h1>My Applications</h1>
+
+    <div id="alert" class="alert"></div>
+    <div id="apps-container">
+      <div class="empty-state"><span class="spinner"></span> Loading…</div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+  <script>
+    requireRole('trainee');
+    renderNav('my-applications');
+
+    let jobsMap = {}; // jobId → job object
+
+    async function loadData() {
+      try {
+        const [appsData, jobsData] = await Promise.all([
+          apiFetch('/applications'),
+          apiFetch('/jobs'),
+        ]);
+
+        // Build lookup
+        (jobsData.jobs || []).forEach((j) => { jobsMap[j.jobId] = j; });
+
+        renderApplications(appsData.applications || []);
+      } catch (err) {
+        document.getElementById('apps-container').innerHTML =
+          `<div class="alert alert-error show">${err.message}</div>`;
+      }
+    }
+
+    function renderApplications(apps) {
+      const container = document.getElementById('apps-container');
+
+      if (apps.length === 0) {
+        container.innerHTML = `<div class="empty-state">
+          <p style="font-size:1.1rem;">No applications yet.</p>
+          <p><a href="job-board.html">Browse jobs</a> and mark ones you're interested in.</p>
+        </div>`;
+        return;
+      }
+
+      // Sort by most recently updated
+      apps.sort((a, b) => (b.updatedAt || '').localeCompare(a.updatedAt || ''));
+
+      const rows = apps.map((app) => {
+        const job = jobsMap[app.jobId] || {};
+        return `
+          <tr id="row-${app.jobId}">
+            <td><strong>${escHtml(job.title || 'Unknown Job')}</strong></td>
+            <td>${escHtml(job.company || '—')}</td>
+            <td>${escHtml(job.location || '—')}</td>
+            <td>${formatDate(job.deadline)}</td>
+            <td>${statusBadge(app.status)}</td>
+            <td>
+              <select class="status-select" data-job-id="${app.jobId}" onchange="updateStatus(this)">
+                <option value="Interested" ${app.status === 'Interested' ? 'selected' : ''}>Interested</option>
+                <option value="Applied"    ${app.status === 'Applied'    ? 'selected' : ''}>Applied</option>
+                <option value="Rejected"   ${app.status === 'Rejected'   ? 'selected' : ''}>Rejected</option>
+              </select>
+            </td>
+            <td>${escHtml(formatDate(app.updatedAt))}</td>
+            ${job.applicationLink ? `<td><a href="${escHtml(job.applicationLink)}" target="_blank" class="btn btn-outline btn-sm">Apply</a></td>` : '<td>—</td>'}
+          </tr>`;
+      }).join('');
+
+      container.innerHTML = `
+        <div style="overflow-x:auto;">
+          <table>
+            <thead>
+              <tr>
+                <th>Job Title</th>
+                <th>Company</th>
+                <th>Location</th>
+                <th>Deadline</th>
+                <th>Status</th>
+                <th>Update Status</th>
+                <th>Last Updated</th>
+                <th>Link</th>
+              </tr>
+            </thead>
+            <tbody>${rows}</tbody>
+          </table>
+        </div>`;
+    }
+
+    function escHtml(str) {
+      return String(str || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    async function updateStatus(selectEl) {
+      const jobId = selectEl.getAttribute('data-job-id');
+      const status = selectEl.value;
+      hideAlert('alert');
+
+      // Visually disable while saving
+      selectEl.disabled = true;
+      try {
+        await apiFetch(`/applications/${jobId}`, {
+          method: 'PUT',
+          body: JSON.stringify({ status }),
+        });
+
+        // Update the badge in this row without a full reload
+        const row = document.getElementById(`row-${jobId}`);
+        if (row) {
+          row.cells[4].innerHTML = statusBadge(status);
+        }
+
+        showAlert('alert', 'Status updated.', 'success');
+      } catch (err) {
+        showAlert('alert', err.message, 'error');
+      } finally {
+        selectEl.disabled = false;
+      }
+    }
+
+    loadData();
+  </script>
+</body>
+</html>

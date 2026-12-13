@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Opportunity Portal</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <nav id="main-nav"></nav>
+
+  <div class="page-wrapper" style="text-align:center;padding-top:4rem;">
+    <h1 style="font-size:2.2rem;color:#2b6cb0;margin-bottom:1rem;">🎯 Opportunity Portal</h1>
+    <p style="font-size:1.1rem;color:#4a5568;max-width:520px;margin:0 auto 2rem;">
+      Discover entry-level opportunities, track your applications, and launch your career.
+    </p>
+    <div style="display:flex;gap:1rem;justify-content:center;flex-wrap:wrap;">
+      <a href="register.html" class="btn btn-primary" style="font-size:1rem;padding:0.7rem 1.8rem;">Get Started</a>
+      <a href="login.html" class="btn btn-outline" style="font-size:1rem;padding:0.7rem 1.8rem;">Login</a>
+    </div>
+
+    <div style="margin-top:4rem;display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1.5rem;max-width:800px;margin-left:auto;margin-right:auto;margin-top:3rem;">
+      <div class="card" style="text-align:left;">
+        <h3>📋 Browse Jobs</h3>
+        <p class="description">Explore a curated list of entry-level positions posted by administrators.</p>
+      </div>
+      <div class="card" style="text-align:left;">
+        <h3>🔖 Bookmark Listings</h3>
+        <p class="description">Mark jobs you're interested in and revisit them any time.</p>
+      </div>
+      <div class="card" style="text-align:left;">
+        <h3>📊 Track Progress</h3>
+        <p class="description">Update your application status — Interested, Applied, or Rejected.</p>
+      </div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+  <script>
+    renderNav();
+    // If already logged in, redirect straight to the right dashboard
+    if (isLoggedIn()) {
+      window.location.href = getRole() === 'admin' ? 'admin-dashboard.html' : 'job-board.html';
+    }
+  </script>
+</body>
+</html>

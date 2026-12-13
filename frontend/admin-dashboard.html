@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Admin Dashboard — Opportunity Portal</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <nav id="main-nav"></nav>
+
+  <div class="page-wrapper">
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:1rem;margin-bottom:1.5rem;">
+      <h1 style="margin:0;">Admin Dashboard</h1>
+      <button class="btn btn-primary" onclick="openCreateModal()">+ Post New Job</button>
+    </div>
+
+    <div id="alert" class="alert"></div>
+
+    <div id="jobs-container">
+      <div class="empty-state"><span class="spinner"></span> Loading jobs…</div>
+    </div>
+  </div>
+
+  <!-- ── Create / Edit Job Modal ───────────────────────────────────────────── -->
+  <div class="modal-overlay" id="job-modal">
+    <div class="modal">
+      <button class="modal-close" onclick="closeModal()">✕</button>
+      <h2 id="modal-title">Post New Job</h2>
+
+      <div id="modal-alert" class="alert"></div>
+
+      <form id="job-form">
+        <input type="hidden" id="edit-job-id" />
+
+        <div class="form-group">
+          <label>Job Title *</label>
+          <input type="text" id="f-title" required placeholder="e.g. Junior Software Developer" />
+        </div>
+        <div class="form-group">
+          <label>Company *</label>
+          <input type="text" id="f-company" required placeholder="e.g. TechCorp Ltd" />
+        </div>
+        <div class="form-group">
+          <label>Location *</label>
+          <input type="text" id="f-location" required placeholder="e.g. Remote / London, UK" />
+        </div>
+        <div class="form-group">
+          <label>Application Deadline *</label>
+          <input type="date" id="f-deadline" required />
+        </div>
+        <div class="form-group">
+          <label>Salary Range</label>
+          <input type="text" id="f-salary" placeholder="e.g. $40,000 – $55,000" />
+        </div>
+        <div class="form-group">
+          <label>Required Skills</label>
+          <input type="text" id="f-skills" placeholder="e.g. JavaScript, React, Node.js" />
+        </div>
+        <div class="form-group">
+          <label>Application Link</label>
+          <input type="url" id="f-link" placeholder="https://company.com/apply" />
+        </div>
+        <div class="form-group">
+          <label>Description *</label>
+          <textarea id="f-description" required placeholder="Describe the role, responsibilities, and requirements…"></textarea>
+        </div>
+
+        <button type="submit" class="btn btn-primary form-btn" id="job-submit-btn">Post Job</button>
+      </form>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+  <script>
+    requireRole('admin');
+    renderNav('admin-dashboard');
+
+    // ── Load all jobs ──────────────────────────────────────────────────────────
+    async function loadJobs() {
+      try {
+        const data = await apiFetch('/jobs');
+        renderJobs(data.jobs || []);
+      } catch (err) {
+        document.getElementById('jobs-container').innerHTML =
+          `<div class="alert alert-error show">${err.message}</div>`;
+      }
+    }
+
+    function renderJobs(jobs) {
+      const container = document.getElementById('jobs-container');
+      if (jobs.length === 0) {
+        container.innerHTML = `<div class="empty-state">
+          <p style="font-size:1.1rem;">No active jobs yet.</p>
+          <p>Click <strong>Post New Job</strong> to get started.</p>
+        </div>`;
+        return;
+      }
+
+      container.innerHTML = `<div class="jobs-grid">${jobs.map(jobCard).join('')}</div>`;
+    }
+
+    function jobCard(job) {
+      return `
+        <div class="card">
+          <h3>${escHtml(job.title)}</h3>
+          <div class="meta">
+            🏢 ${escHtml(job.company)} &nbsp;•&nbsp; 📍 ${escHtml(job.location)}
+            &nbsp;•&nbsp; ⏰ Deadline: ${formatDate(job.deadline)}
+          </div>
+          ${job.salaryRange ? `<div class="meta">💰 ${escHtml(job.salaryRange)}</div>` : ''}
+          <div class="description">${escHtml(job.description).substring(0, 180)}${job.description.length > 180 ? '…' : ''}</div>
+          ${job.requiredSkills ? `<div class="tags">${job.requiredSkills.split(',').map(s => `<span class="tag">${escHtml(s.trim())}</span>`).join('')}</div>` : ''}
+          <div class="actions">
+            <button class="btn btn-warning btn-sm" onclick='editJob(${JSON.stringify(job)})'>✏️ Edit</button>
+            <button class="btn btn-danger btn-sm" onclick="deleteJob('${job.jobId}', '${escHtml(job.title)}')">🗑️ Archive</button>
+            ${job.applicationLink ? `<a href="${escHtml(job.applicationLink)}" target="_blank" class="btn btn-outline btn-sm">🔗 View Link</a>` : ''}
+          </div>
+        </div>`;
+    }
+
+    // ── Escape HTML to prevent XSS ─────────────────────────────────────────────
+    function escHtml(str) {
+      return String(str || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    // ── Modal open/close ───────────────────────────────────────────────────────
+    function openCreateModal() {
+      document.getElementById('modal-title').textContent = 'Post New Job';
+      document.getElementById('job-submit-btn').textContent = 'Post Job';
+      document.getElementById('edit-job-id').value = '';
+      document.getElementById('job-form').reset();
+      hideAlert('modal-alert');
+      document.getElementById('job-modal').classList.add('open');
+    }
+
+    function editJob(job) {
+      document.getElementById('modal-title').textContent = 'Edit Job';
+      document.getElementById('job-submit-btn').textContent = 'Save Changes';
+      document.getElementById('edit-job-id').value = job.jobId;
+      document.getElementById('f-title').value = job.title || '';
+      document.getElementById('f-company').value = job.company || '';
+      document.getElementById('f-location').value = job.location || '';
+      document.getElementById('f-deadline').value = job.deadline ? job.deadline.substring(0, 10) : '';
+      document.getElementById('f-salary').value = job.salaryRange || '';
+      document.getElementById('f-skills').value = job.requiredSkills || '';
+      document.getElementById('f-link').value = job.applicationLink || '';
+      document.getElementById('f-description').value = job.description || '';
+      hideAlert('modal-alert');
+      document.getElementById('job-modal').classList.add('open');
+    }
+
+    function closeModal() {
+      document.getElementById('job-modal').classList.remove('open');
+    }
+
+    // Close modal when clicking the overlay background
+    document.getElementById('job-modal').addEventListener('click', (e) => {
+      if (e.target === document.getElementById('job-modal')) closeModal();
+    });
+
+    // ── Create / Update job form submit ────────────────────────────────────────
+    document.getElementById('job-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      hideAlert('modal-alert');
+
+      const btn = document.getElementById('job-submit-btn');
+      btn.disabled = true;
+      btn.innerHTML = '<span class="spinner"></span> Saving…';
+
+      const jobId = document.getElementById('edit-job-id').value;
+      const payload = {
+        title:           document.getElementById('f-title').value.trim(),
+        company:         document.getElementById('f-company').value.trim(),
+        location:        document.getElementById('f-location').value.trim(),
+        deadline:        document.getElementById('f-deadline').value,
+        salaryRange:     document.getElementById('f-salary').value.trim(),
+        requiredSkills:  document.getElementById('f-skills').value.trim(),
+        applicationLink: document.getElementById('f-link').value.trim(),
+        description:     document.getElementById('f-description').value.trim(),
+      };
+
+      try {
+        if (jobId) {
+          await apiFetch(`/jobs/${jobId}`, { method: 'PUT', body: JSON.stringify(payload) });
+        } else {
+          await apiFetch('/jobs', { method: 'POST', body: JSON.stringify(payload) });
+        }
+        closeModal();
+        await loadJobs();
+        showAlert('alert', jobId ? 'Job updated successfully.' : 'Job posted successfully.', 'success');
+      } catch (err) {
+        showAlert('modal-alert', err.message, 'error');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = jobId ? 'Save Changes' : 'Post Job';
+      }
+    });
+
+    // ── Delete (archive) ───────────────────────────────────────────────────────
+    async function deleteJob(jobId, title) {
+      if (!confirm(`Archive "${title}"? It will no longer appear in the job board.`)) return;
+      hideAlert('alert');
+      try {
+        await apiFetch(`/jobs/${jobId}`, { method: 'DELETE' });
+        await loadJobs();
+        showAlert('alert', 'Job archived successfully.', 'success');
+      } catch (err) {
+        showAlert('alert', err.message, 'error');
+      }
+    }
+
+    loadJobs();
+  </script>
+</body>
+</html>

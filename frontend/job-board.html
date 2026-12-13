@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Job Board — Opportunity Portal</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <nav id="main-nav"></nav>
+
+  <div class="page-wrapper">
+    <div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:1rem;margin-bottom:1.5rem;">
+      <h1 style="margin:0;">Browse Opportunities</h1>
+      <input type="search" id="search-input" placeholder="🔍 Search jobs…"
+        style="padding:0.5rem 0.9rem;border:1px solid #cbd5e0;border-radius:5px;font-size:0.9rem;width:220px;" />
+    </div>
+
+    <div id="alert" class="alert"></div>
+    <div id="jobs-container">
+      <div class="empty-state"><span class="spinner"></span> Loading jobs…</div>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+  <script>
+    requireAuth();
+    renderNav('job-board');
+
+    let allJobs = [];
+    let myApplications = {}; // jobId → status
+
+    async function loadData() {
+      try {
+        const [jobsData, appsData] = await Promise.all([
+          apiFetch('/jobs'),
+          getRole() === 'trainee' ? apiFetch('/applications') : Promise.resolve({ applications: [] }),
+        ]);
+
+        allJobs = jobsData.jobs || [];
+
+        // Build lookup map: jobId → status
+        (appsData.applications || []).forEach((a) => {
+          myApplications[a.jobId] = a.status;
+        });
+
+        renderJobs(allJobs);
+      } catch (err) {
+        document.getElementById('jobs-container').innerHTML =
+          `<div class="alert alert-error show">${err.message}</div>`;
+      }
+    }
+
+    function renderJobs(jobs) {
+      const container = document.getElementById('jobs-container');
+      if (jobs.length === 0) {
+        container.innerHTML = `<div class="empty-state"><p>No jobs found.</p></div>`;
+        return;
+      }
+      container.innerHTML = `<div class="jobs-grid">${jobs.map(jobCard).join('')}</div>`;
+    }
+
+    function jobCard(job) {
+      const currentStatus = myApplications[job.jobId];
+      const isTrainee = getRole() === 'trainee';
+
+      let actionHtml = '';
+      if (isTrainee) {
+        if (!currentStatus) {
+          actionHtml = `<button class="btn btn-success btn-sm" onclick="markInterested('${job.jobId}')">🔖 Mark Interested</button>`;
+        } else {
+          actionHtml = `${statusBadge(currentStatus)}
+            <a href="my-applications.html" class="btn btn-outline btn-sm">📊 My Applications</a>`;
+        }
+      }
+
+      return `
+        <div class="card" id="card-${job.jobId}">
+          <h3>${escHtml(job.title)}</h3>
+          <div class="meta">
+            🏢 ${escHtml(job.company)} &nbsp;•&nbsp; 📍 ${escHtml(job.location)}
+          </div>
+          <div class="meta">
+            ⏰ Deadline: ${formatDate(job.deadline)}
+            ${job.salaryRange ? `&nbsp;•&nbsp; 💰 ${escHtml(job.salaryRange)}` : ''}
+          </div>
+          <div class="description">${escHtml(job.description).substring(0, 200)}${job.description.length > 200 ? '…' : ''}</div>
+          ${job.requiredSkills ? `<div class="tags">${job.requiredSkills.split(',').map(s => `<span class="tag">${escHtml(s.trim())}</span>`).join('')}</div>` : ''}
+          <div class="actions">
+            ${actionHtml}
+            ${job.applicationLink ? `<a href="${escHtml(job.applicationLink)}" target="_blank" class="btn btn-outline btn-sm">🔗 Apply Externally</a>` : ''}
+          </div>
+        </div>`;
+    }
+
+    function escHtml(str) {
+      return String(str || '').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+    }
+
+    async function markInterested(jobId) {
+      hideAlert('alert');
+      try {
+        await apiFetch(`/applications/${jobId}`, {
+          method: 'PUT',
+          body: JSON.stringify({ status: 'Interested' }),
+        });
+        myApplications[jobId] = 'Interested';
+        // Re-render just this card
+        const cardEl = document.getElementById(`card-${jobId}`);
+        const job = allJobs.find((j) => j.jobId === jobId);
+        if (cardEl && job) cardEl.outerHTML = jobCard(job);
+        showAlert('alert', 'Job bookmarked as Interested!', 'success');
+      } catch (err) {
+        showAlert('alert', err.message, 'error');
+      }
+    }
+
+    // ── Live search filter ─────────────────────────────────────────────────────
+    document.getElementById('search-input').addEventListener('input', (e) => {
+      const q = e.target.value.toLowerCase();
+      const filtered = allJobs.filter((j) =>
+        j.title.toLowerCase().includes(q) ||
+        j.company.toLowerCase().includes(q) ||
+        j.location.toLowerCase().includes(q) ||
+        (j.requiredSkills || '').toLowerCase().includes(q)
+      );
+      renderJobs(filtered);
+    });
+
+    loadData();
+  </script>
+</body>
+</html>
